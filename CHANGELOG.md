@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4 — IL2CPP GUI fix
+- Replaced `GUI.BeginScrollView`, which failed at runtime in the installed game, with bounded row rendering and mouse-wheel scrolling.
+- Panel errors are logged once per session rather than every GUI event.
+
 ## 0.2.3 — Red Life build 27390923
 - Added read-only alternator, belt, sump, valve, ignition timing and loose fastener fields exposed by the updated game.
 - Removed unreliable radiator finding after a reported false positive.

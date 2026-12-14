@@ -10,7 +10,7 @@ using NWH.VehiclePhysics2;
 
 namespace RedLife.AdvancedDiagnostics;
 
-[BepInPlugin(Id, "Red Life Advanced Diagnostics", "0.2.3")]
+[BepInPlugin(Id, "Red Life Advanced Diagnostics", "0.2.4")]
 public sealed class Plugin : BasePlugin
 {
     public const string Id="local.redlife.advanceddiagnostics";
@@ -337,7 +337,8 @@ public sealed class DiagnosticsPanel:MonoBehaviour
     private UnityEngine.SceneManagement.Scene scannedScene;
     private int scannedPlayer,scannedManager;
     private List<Finding> visible=new();
-    private Vector2 scroll;
+    private int firstVisible;
+    private bool panelErrorLogged;
     private string status="";
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private string T(string ru,string en)=>Ui.T(Plugin.Language.Value,ru,en);
@@ -366,7 +367,7 @@ public sealed class DiagnosticsPanel:MonoBehaviour
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private void Scan()
     {
-        report=null;selected=null;scroll=Vector2.zero;visible.Clear();
+        report=null;selected=null;firstVisible=0;visible.Clear();
         var v=Choose();if(v==null||!v.Started){status=T("Нет доступного автомобиля рядом.","No ready vehicle nearby.");return;}
         selected=v;scannedPlayer=PlayerController.Instance.GetInstanceID();scannedManager=GameManager.Instance.GetInstanceID();scannedScene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();report=new Scanner(v,Plugin.Language.Value).Scan();RefreshVisible();status=T("Снимок данных. Ctrl+F12 — обновить.","Data snapshot. Ctrl+F12 to rescan.");
     }
@@ -393,6 +394,15 @@ public sealed class DiagnosticsPanel:MonoBehaviour
             if(report!=null&&(!InRange(selected)||PlayerController.Instance.GetInstanceID()!=scannedPlayer||GameManager.Instance.GetInstanceID()!=scannedManager||scannedScene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene())){report=null;selected=null;visible.Clear();status=T("Автомобиль вне зоны / сцена изменена.","Vehicle out of range / scene changed.");}
             if(Ui.Press(Plugin.Rescan.Value))Scan();
             if(Ui.Press(Plugin.Export.Value))Export();
+            if(visible.Count>0)
+            {
+                float wheel=Input.mouseScrollDelta.y;
+                if(wheel!=0f)
+                {
+                    int rows=Math.Max(1,((int)Math.Min(600,Screen.height-24)-120)/48);
+                    firstVisible=Math.Clamp(firstVisible-(int)Math.Sign(wheel)*3,0,Math.Max(0,visible.Count-rows));
+                }
+            }
         }
         catch(Exception ex){report=null;selected=null;visible.Clear();status="Error: "+ex.Message;Plugin.Logger.LogError(ex);}
     }
@@ -401,32 +411,28 @@ public sealed class DiagnosticsPanel:MonoBehaviour
     private void OnGUI()
     {
         try { DrawPanel(); }
-        catch(Exception ex) { open=false; Plugin.Logger.LogError("Panel disabled: "+ex); }
+        catch(Exception ex) { open=false; if(!panelErrorLogged){panelErrorLogged=true;Plugin.Logger.LogError("Panel disabled: "+ex);} }
     }
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private void DrawPanel()
     {
         if(!open)return;
         float w=Ui.Width(850),h=Math.Max(140,Math.Min(600,Screen.height-24)),y=44;
-        GUI.Box(new Rect(12,12,w,h),"AdvancedDiagnostics 0.2.3");
-        Ui.Line(24,ref y,w-24,T("Ctrl+F7 закрыть · Ctrl+F12 обновить · Ctrl+End сохранить отчёт","Ctrl+F7 close · Ctrl+F12 rescan · Ctrl+End save report"));
+        GUI.Box(new Rect(12,12,w,h),"AdvancedDiagnostics 0.2.4");
+        Ui.Line(24,ref y,w-24,T("Ctrl+F7 закрыть · Ctrl+F12 обновить · колесо мыши · Ctrl+End отчёт","Ctrl+F7 close · Ctrl+F12 rescan · mouse wheel · Ctrl+End report"));
         Ui.Line(24,ref y,w-24,status,Color.yellow);
         if(report==null)return;
         Ui.Line(24,ref y,w-24,$"{report.Vehicle} · {report.CapturedUtc.ToLocalTime():HH:mm:ss} · {T("Проблем","Problems")}: {visible.Count}");
         if(visible.Count==0){Ui.Line(24,ref y,w-24,T("Подтверждённых проблем не найдено.","No detected problems."));return;}
-        float listHeight=Math.Max(40,h-(y-12)-12), contentHeight=visible.Count*48+8;
-        scroll=GUI.BeginScrollView(new Rect(20,y,w-28,listHeight),scroll,new Rect(0,0,w-52,contentHeight));
-        try
+        int rows=Math.Max(1,(int)(h-y-12)/48);
+        firstVisible=Math.Clamp(firstVisible,0,Math.Max(0,visible.Count-rows));
+        for(int i=firstVisible;i<Math.Min(visible.Count,firstVisible+rows);i++)
         {
-            for(int i=0;i<visible.Count;i++)
-            {
-                var row=visible[i];float lineY=i*48;
-                var old=GUI.contentColor;
-                try {GUI.contentColor=Shade(row.Level);GUI.Label(new Rect(4,lineY,w-60,22),$"{row.Name}: {row.Value}");}
-                finally {GUI.contentColor=old;}
-                if(!string.IsNullOrWhiteSpace(row.Advice))GUI.Label(new Rect(18,lineY+22,w-74,22),row.Advice);
-            }
+            var row=visible[i];float lineY=y+(i-firstVisible)*48;
+            var old=GUI.contentColor;
+            try {GUI.contentColor=Shade(row.Level);GUI.Label(new Rect(24,lineY,w-48,22),$"{row.Name}: {row.Value}");}
+            finally {GUI.contentColor=old;}
+            if(!string.IsNullOrWhiteSpace(row.Advice))GUI.Label(new Rect(38,lineY+22,w-62,22),row.Advice);
         }
-        finally {GUI.EndScrollView();}
     }
 }
