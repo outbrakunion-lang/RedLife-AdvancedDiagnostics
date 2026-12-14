@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [Готовый мод: Releases](https://github.com/outbrakunion-lang/RedLife-AdvancedDiagnostics/releases) · [Установка](docs/INSTALL.md) · [Известные ограничения](docs/KNOWN-ISSUES.md)
 
-Независимый мод диагностики автомобиля только на чтение. Ctrl+F7 открывает простой список обнаруженных проблем; Ctrl+F8 переключает RU/EN, Ctrl+F12 обновляет снимок, Ctrl+End сохраняет подробный локальный JSON-отчёт. Источники данных: `VehicleCondition`,`MechanicCar.Snapshot`. 
+Независимый мод диагностики автомобиля. Ctrl+F7 открывает простой список обнаруженных проблем; Ctrl+F8 переключает RU/EN, Ctrl+F12 обновляет снимок, Ctrl+End сохраняет подробный локальный JSON-отчёт. Источники данных: `VehicleCondition`,`MechanicCar.Snapshot`. 
 
 ![Список неисправностей в игре](docs/diagnostics-in-game.png)
 
