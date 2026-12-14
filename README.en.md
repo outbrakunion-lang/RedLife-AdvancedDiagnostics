@@ -2,7 +2,7 @@
 
 [Русский](README.md) · [Ready-to-install mod: Releases](https://github.com/outbrakunion-lang/RedLife-AdvancedDiagnostics/releases) · [Installation](docs/INSTALL.md) · [Known issues](docs/KNOWN-ISSUES.md)
 
-Standalone read-only vehicle diagnostics plugin. Ctrl+F7 opens a simple scrollable list of detected problems; Ctrl+F8 switches RU/EN, Ctrl+F12 rescans and Ctrl+End writes a detailed local JSON report. It reads native VehicleCondition, fasteners, MechanicCar.Snapshot and body damage. Empty slots and unknown values are omitted from the problem list.
+Standalone vehicle diagnostics plugin. Ctrl+F7 opens a simple scrollable list of detected problems; Ctrl+F8 switches RU/EN, Ctrl+F12 rescans and Ctrl+End writes a detailed local JSON report. It reads native VehicleCondition, fasteners, MechanicCar.Snapshot and body damage. Empty slots and unknown values are omitted from the problem list.
 
 ![Vehicle diagnostics in game](docs/diagnostics-in-game.png)
 
