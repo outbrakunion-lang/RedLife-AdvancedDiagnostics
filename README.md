@@ -1,4 +1,4 @@
-# RedLife AdvancedDiagnostics 0.2.5 — предварительная сборка
+# RedLife AdvancedDiagnostics 0.2.5
 
 [English](README.en.md) · [Готовый мод: Releases](https://github.com/outbrakunion-lang/RedLife-AdvancedDiagnostics/releases) · [Установка](docs/INSTALL.md) · [Известные ограничения](docs/KNOWN-ISSUES.md)
 
