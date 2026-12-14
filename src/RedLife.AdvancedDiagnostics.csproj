@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>RedLife.AdvancedDiagnostics</AssemblyName><RootNamespace>RedLife.AdvancedDiagnostics</RootNamespace><Version>0.2.1</Version></PropertyGroup>
+</Project>

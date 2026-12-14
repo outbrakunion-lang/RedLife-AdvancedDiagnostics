@@ -1,0 +1,8 @@
+## BepInEx creates local.redlife.advanceddiagnostics.cfg on first launch.
+[Diagnostics]
+RangeMetres = 8
+[UI]
+Language = auto
+ToggleKey = F7
+ScanKey = F12
+ExportKey = End
