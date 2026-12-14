@@ -3,6 +3,7 @@
 RangeMetres = 8
 [UI]
 Language = auto
+LanguageKey = F8
 ToggleKey = F7
 ScanKey = F12
 ExportKey = End

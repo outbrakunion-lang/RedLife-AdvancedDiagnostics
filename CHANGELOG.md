@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5 — language switch
+- Added Ctrl+F8 RU/EN toggle with persistent BepInEx configuration and immediate report rescan.
+- Shows the active language in the panel.
+
 ## 0.2.4 — IL2CPP GUI fix
 - Replaced `GUI.BeginScrollView`, which failed at runtime in the installed game, with bounded row rendering and mouse-wheel scrolling.
 - Panel errors are logged once per session rather than every GUI event.

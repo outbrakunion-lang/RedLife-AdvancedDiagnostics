@@ -10,14 +10,14 @@ using NWH.VehiclePhysics2;
 
 namespace RedLife.AdvancedDiagnostics;
 
-[BepInPlugin(Id, "Red Life Advanced Diagnostics", "0.2.4")]
+[BepInPlugin(Id, "Red Life Advanced Diagnostics", "0.2.5")]
 public sealed class Plugin : BasePlugin
 {
     public const string Id="local.redlife.advanceddiagnostics";
     internal static ManualLogSource Logger;
     internal static ConfigEntry<string> Language;
     internal static ConfigEntry<float> Range;
-    internal static ConfigEntry<KeyCode> Toggle, Rescan, Export;
+    internal static ConfigEntry<KeyCode> Toggle, Rescan, Export, SwitchLanguage;
     private DiagnosticsPanel panel;
     public override void Load()
     {
@@ -26,7 +26,8 @@ public sealed class Plugin : BasePlugin
         Toggle=Config.Bind("UI","ToggleKey",KeyCode.F7,"Ctrl + key");
         Rescan=Config.Bind("UI","ScanKey",KeyCode.F12,"Ctrl + key");
         Export=Config.Bind("UI","ExportKey",KeyCode.End,"Ctrl + key; writes report only, never save data");
-        panel=AddComponent<DiagnosticsPanel>();Log.LogInfo("Advanced Diagnostics: Ctrl+F7, Ctrl+F12 rescan, Ctrl+End export.");
+        SwitchLanguage=Config.Bind("UI","LanguageKey",KeyCode.F8,"Ctrl + key; switch between Russian and English");
+        panel=AddComponent<DiagnosticsPanel>();Log.LogInfo("Advanced Diagnostics: Ctrl+F7, Ctrl+F8 language, Ctrl+F12 rescan, Ctrl+End export.");
     }
     public override bool Unload(){if(panel!=null){panel.enabled=false;UnityEngine.Object.Destroy(panel);}return true;}
 }
@@ -389,6 +390,11 @@ public sealed class DiagnosticsPanel:MonoBehaviour
     {
         try
         {
+            if(Ui.Press(Plugin.SwitchLanguage.Value))
+            {
+                Plugin.Language.Value=Ui.Russian(Plugin.Language.Value)?"en":"ru";
+                if(open)Scan();
+            }
             if(Ui.Press(Plugin.Toggle.Value)){open=!open;if(open)Scan();}
             if(!open)return;
             if(report!=null&&(!InRange(selected)||PlayerController.Instance.GetInstanceID()!=scannedPlayer||GameManager.Instance.GetInstanceID()!=scannedManager||scannedScene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene())){report=null;selected=null;visible.Clear();status=T("Автомобиль вне зоны / сцена изменена.","Vehicle out of range / scene changed.");}
@@ -418,8 +424,9 @@ public sealed class DiagnosticsPanel:MonoBehaviour
     {
         if(!open)return;
         float w=Ui.Width(850),h=Math.Max(140,Math.Min(600,Screen.height-24)),y=44;
-        GUI.Box(new Rect(12,12,w,h),"AdvancedDiagnostics 0.2.4");
+        GUI.Box(new Rect(12,12,w,h),"AdvancedDiagnostics 0.2.5");
         Ui.Line(24,ref y,w-24,T("Ctrl+F7 закрыть · Ctrl+F12 обновить · колесо мыши · Ctrl+End отчёт","Ctrl+F7 close · Ctrl+F12 rescan · mouse wheel · Ctrl+End report"));
+        Ui.Line(24,ref y,w-24,$"Ctrl+F8  RU | EN  [{(Ui.Russian(Plugin.Language.Value)?"RU":"EN")}]",Color.cyan);
         Ui.Line(24,ref y,w-24,status,Color.yellow);
         if(report==null)return;
         Ui.Line(24,ref y,w-24,$"{report.Vehicle} · {report.CapturedUtc.ToLocalTime():HH:mm:ss} · {T("Проблем","Problems")}: {visible.Count}");
