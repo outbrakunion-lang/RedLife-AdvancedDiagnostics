@@ -10,7 +10,7 @@ using NWH.VehiclePhysics2;
 
 namespace RedLife.AdvancedDiagnostics;
 
-[BepInPlugin(Id, "Red Life Advanced Diagnostics", "0.2.1")]
+[BepInPlugin(Id, "Red Life Advanced Diagnostics", "0.2.3")]
 public sealed class Plugin : BasePlugin
 {
     public const string Id="local.redlife.advanceddiagnostics";
@@ -102,13 +102,15 @@ internal sealed class Scanner
             Problem("Нет аккумулятора","Battery absent",car.needsBattery&&!s.hasBattery);
             Add(group,T("Карбюратор найден","Carburetor present"),s.hasCarburetor.ToString(),Severity.Info,source);
             Problem("Нет топливного бака","Fuel tank absent",s.realParts&&Modelled(CarSystem.Engine,group)&&!s.hasFuelTank,true);
-            Problem("Нет радиатора","Radiator absent",s.realParts&&Modelled(CarSystem.Cooling,group)&&!s.hasRadiator);
+            // Snapshot.hasRadiator is not reliable for every vehicle variant. A visible
+            // radiator was reported absent in build 27390923; do not call it a fault.
             Problem("Запуск двигателя заблокирован","Engine start blocked",s.startBlocked,true);
             Problem("Не крутит стартер","Starter cannot crank",s.startTried==StartOutcome.NoCrank);
             Add(group,T("Стартер может крутить","Starter can crank"),s.canCrank.ToString(),Severity.Info,source);
             Problem("Течь радиатора","Radiator leak",s.radiatorLeak);
             Problem("Течь масляного поддона","Oil sump leak",s.sumpLeak);
             Problem("Ослаблена сливная пробка","Drain plug loose",s.drainPlugLoose);
+            if(s.hasTiming)Raw("Угол зажигания","Ignition timing",s.timingDeg);
             Problem("Неверное топливо обнаружено","Wrong fuel noticed",s.fuelWrongNoticed,true);
             Problem("Треснуло лобовое стекло","Windscreen cracked",s.windscreenCracked);
             if(s.rearGlassGone>0)Add(group,T("Нет задних стёкол","Rear glass missing"),s.rearGlassGone.ToString(CultureInfo.InvariantCulture),Severity.Warning,source);
@@ -144,7 +146,7 @@ internal sealed class Scanner
                 for(int i=0;i<count;i++)Guard(group,$"{source}.parts[{i}]",()=>
                 {
                     var p=parts[i];if(p==null)return;
-                    string name=string.IsNullOrWhiteSpace(p.name)?p.nameKey:p.name;
+                    string name=FriendlyPart(string.IsNullOrWhiteSpace(p.name)?p.nameKey:p.name);
                     if(string.IsNullOrWhiteSpace(name))name=T("Деталь","Part")+" "+i;
                     if(p.missing)Add(group,name,T("Отсутствует","Missing"),p.blocksStart?Severity.Critical:Severity.Warning,source+".parts",T("Проверь место установки.","Inspect mounting point."));
                     if(p.worn)Add(group,name,T("Изношена","Worn"),Severity.Warning,source+".parts",T("Проверь или замени деталь.","Inspect or replace part."));
@@ -159,6 +161,17 @@ internal sealed class Scanner
                 var leak=leaks[i];if(leak==null)continue;
                 Add(group,T("Ослабленное соединение с утечкой","Loose connection with leak"),leak.name??leak.nameKey??"?",Severity.Warning,source+".looseLeaks");
             }
+            var loose=s.notTight;
+            if(loose!=null)
+            {
+                int count=Math.Min(loose.Count,256);
+                for(int i=0;i<count;i++)Guard(group,$"{source}.notTight[{i}]",()=>
+                {
+                    var fact=loose[i];if(fact==null)return;
+                    Add(group,T("Незатянутый крепёж","Loose fastener"),fact.name??fact.nameKey??"?",Severity.Warning,source+".notTight");
+                });
+                if(loose.Count>count)Add(group,T("Список крепежа неполный","Fastener list truncated"),$"{count}/{loose.Count}",Severity.Unknown,source+".notTight");
+            }
             var doors=s.tornDoors;
             if(doors!=null)for(int i=0;i<Math.Min(doors.Count,32);i++)
             {
@@ -172,6 +185,16 @@ internal sealed class Scanner
                 Add(group,T("Износ шины","Tyre wear")+" "+(tyre.position??i.ToString(CultureInfo.InvariantCulture)),Ui.Num(tyre.wear)+" raw",float.IsFinite(tyre.wear)?Severity.Info:Severity.Unknown,source+".tyres");
             }
         });
+    }
+    private string FriendlyPart(string raw)
+    {
+        if(string.IsNullOrWhiteSpace(raw))return raw;
+        string key=raw.StartsWith("Vehicle.Part.",StringComparison.Ordinal)?raw.Substring("Vehicle.Part.".Length):raw;
+        if(key=="NumberPlate")return T("Номерной знак","Number plate");
+        if(key=="HeadGasket")return T("Прокладка ГБЦ","Head gasket");
+        if(key=="Radiator")return T("Радиатор","Radiator");
+        key=System.Text.RegularExpressions.Regex.Replace(key,@"([a-z0-9])([A-Z])","$1 $2").Replace('_',' ').Replace('.',' ');
+        return key;
     }
     private void BodyScan()
     {
@@ -211,7 +234,13 @@ internal sealed class Scanner
                 Number(engine,T("Давление масла","Oil pressure"),()=>car.OilPressureBar,"VehicleCondition.OilPressureBar"," bar");
                 Flag(engine,T("Нет давления масла при работающем двигателе","No oil pressure while running"),()=>car.EngineRunningNow&&car.NoOilPressure,"VehicleCondition.NoOilPressure",T("Останови двигатель и проверь систему смазки.","Stop engine and inspect lubrication."),true);
                 Flag(engine,T("Ослаблена сливная пробка","Loose drain plug"),()=>car.DrainPlugLoose,"VehicleCondition.DrainPlugLoose",T("Проверь сливную пробку.","Inspect drain plug."));
+                Flag(engine,T("Отсутствует масляный поддон","Oil sump missing"),()=>car.SumpMissing,"VehicleCondition.SumpMissing",T("Проверь масляный поддон.","Inspect oil sump."),true);
                 Leak(engine,LeakFluid.Oil);
+            });
+            Guard(engine,"VehicleCondition.HasValves",()=>{
+                if(!car.HasValves)return;
+                int valve=car.LoosestValve;
+                Add(engine,T("Наиболее ослабленный клапан","Loosest valve"),valve.ToString(CultureInfo.InvariantCulture)+" raw",Severity.Info,"VehicleCondition.LoosestValve");
             });
         }
         if(Modelled(CarSystem.Cooling,engine))
@@ -221,6 +250,14 @@ internal sealed class Scanner
         }
         Guard(elec,"VehicleCondition.ElectricsPowered",()=>Add(elec,T("Питание электрики","Electrical power"),car.ElectricsPowered?T("Есть","Available"):T("Нет","Unavailable"),Severity.Info,"VehicleCondition.ElectricsPowered"));
         Number(elec,T("Электрическая нагрузка","Electrical load"),()=>car.ElectricLoad,"VehicleCondition.ElectricLoad");
+        Guard(elec,"VehicleCondition.AlternatorSlot",()=>{
+            if(car.AlternatorSlot<0)return;
+            Flag(elec,T("Привод генератора нарушен","Alternator drive incomplete"),()=>!car.BeltDriveWhole,"VehicleCondition.BeltDriveWhole",T("Проверь ремень и генератор.","Inspect belt and alternator."));
+            Add(elec,T("Натяжение ремня","Belt tension"),car.HasBeltTension.ToString(),Severity.Info,"VehicleCondition.HasBeltTension");
+            Number(elec,T("Состояние генератора","Alternator health"),()=>car.AlternatorHealth,"VehicleCondition.AlternatorHealth");
+            Number(elec,T("Состояние ремня","Belt health"),()=>car.BeltHealth,"VehicleCondition.BeltHealth");
+        });
+        Guard(elec,"VehicleCondition.WetPartCount",()=>Add(elec,T("Мокрых деталей","Wet parts"),car.WetPartCount.ToString(CultureInfo.InvariantCulture),Severity.Info,"VehicleCondition.WetPartCount"));
         Guard(elec,"VehicleCondition.BatteryOnCar / NoBattery",()=>{
             var installed=car.BatteryOnCar();bool required=car.needsBattery;
             if(required && (car.NoBattery!=(installed==null)))
@@ -297,12 +334,11 @@ public sealed class DiagnosticsPanel:MonoBehaviour
     private bool open;
     private VehicleCondition selected;
     private Report report;
-    private int page,selectedIndex,filter,criticalCount,warningCount;
     private UnityEngine.SceneManagement.Scene scannedScene;
     private int scannedPlayer,scannedManager;
     private List<Finding> visible=new();
+    private Vector2 scroll;
     private string status="";
-    private bool showMarker;
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private string T(string ru,string en)=>Ui.T(Plugin.Language.Value,ru,en);
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
@@ -330,12 +366,18 @@ public sealed class DiagnosticsPanel:MonoBehaviour
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private void Scan()
     {
-        report=null;selected=null;page=selectedIndex=0;showMarker=false;visible.Clear();
+        report=null;selected=null;scroll=Vector2.zero;visible.Clear();
         var v=Choose();if(v==null||!v.Started){status=T("Нет доступного автомобиля рядом.","No ready vehicle nearby.");return;}
-        selected=v;scannedPlayer=PlayerController.Instance.GetInstanceID();scannedManager=GameManager.Instance.GetInstanceID();scannedScene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();report=new Scanner(v,Plugin.Language.Value).Scan();criticalCount=report.Findings.Count(x=>x.Level==Severity.Critical);warningCount=report.Findings.Count(x=>x.Level==Severity.Warning);RefreshVisible();status=T("Снимок данных. Ctrl+F12 — обновить.","Data snapshot. Ctrl+F12 to rescan.");
+        selected=v;scannedPlayer=PlayerController.Instance.GetInstanceID();scannedManager=GameManager.Instance.GetInstanceID();scannedScene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();report=new Scanner(v,Plugin.Language.Value).Scan();RefreshVisible();status=T("Снимок данных. Ctrl+F12 — обновить.","Data snapshot. Ctrl+F12 to rescan.");
     }
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
-    private void RefreshVisible()=>visible=report==null?new():report.Findings.Where(x=>filter==0||(filter==1&&(x.Level==Severity.Warning||x.Level==Severity.Critical))||(filter==2&&x.Level==Severity.Unknown)||(filter==3&&x.Level==Severity.Info)).OrderBy(x=>x.Level).ToList();
+    private void RefreshVisible()
+    {
+        visible.Clear();
+        if(report==null)return;
+        foreach(var finding in report.Findings)if(finding.Level==Severity.Critical)visible.Add(finding);
+        foreach(var finding in report.Findings)if(finding.Level==Severity.Warning)visible.Add(finding);
+    }
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private void Export()
     {
@@ -348,19 +390,11 @@ public sealed class DiagnosticsPanel:MonoBehaviour
         {
             if(Ui.Press(Plugin.Toggle.Value)){open=!open;if(open)Scan();}
             if(!open)return;
-            if(report!=null&&(!InRange(selected)||PlayerController.Instance.GetInstanceID()!=scannedPlayer||GameManager.Instance.GetInstanceID()!=scannedManager||scannedScene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene())){report=null;selected=null;showMarker=false;visible.Clear();status=T("Автомобиль вне зоны / сцена изменена.","Vehicle out of range / scene changed.");}
+            if(report!=null&&(!InRange(selected)||PlayerController.Instance.GetInstanceID()!=scannedPlayer||GameManager.Instance.GetInstanceID()!=scannedManager||scannedScene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene())){report=null;selected=null;visible.Clear();status=T("Автомобиль вне зоны / сцена изменена.","Vehicle out of range / scene changed.");}
             if(Ui.Press(Plugin.Rescan.Value))Scan();
             if(Ui.Press(Plugin.Export.Value))Export();
-            if(Ui.Press(KeyCode.Home)){filter=(filter+1)%4;page=selectedIndex=0;RefreshVisible();}
-            int n=visible.Count;
-            if(Ui.Press(KeyCode.PageDown))page=Math.Min(page+1,Math.Max(0,(n-1)/8));
-            if(Ui.Press(KeyCode.PageUp))page=Math.Max(0,page-1);
-            if(Ui.Press(KeyCode.DownArrow))selectedIndex=Math.Min(7,selectedIndex+1);
-            if(Ui.Press(KeyCode.UpArrow))selectedIndex=Math.Max(0,selectedIndex-1);
-            selectedIndex=Math.Clamp(selectedIndex,0,Math.Max(0,Math.Min(7,n-1-page*8)));
-            if(Ui.Press(KeyCode.Insert))showMarker=!showMarker;
         }
-        catch(Exception ex){report=null;selected=null;showMarker=false;visible.Clear();status="Error: "+ex.Message;Plugin.Logger.LogError(ex);}
+        catch(Exception ex){report=null;selected=null;visible.Clear();status="Error: "+ex.Message;Plugin.Logger.LogError(ex);}
     }
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private static Color Shade(Severity s)=>s switch{Severity.Critical=>Color.red,Severity.Warning=>Color.yellow,Severity.Unknown=>Color.gray,_=>Color.white};
@@ -372,25 +406,27 @@ public sealed class DiagnosticsPanel:MonoBehaviour
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private void DrawPanel()
     {
-        if(!open)return;float w=Ui.Width(850),y=44;GUI.Box(new Rect(12,12,w,440),"AdvancedDiagnostics 0.2.1");
-        Ui.Line(24,ref y,w-24,T("Ctrl+F7 закрыть; Ctrl+F12 скан; Ctrl+End экспорт; Ctrl+Home фильтр", "Ctrl+F7 close; Ctrl+F12 scan; Ctrl+End export; Ctrl+Home filter"));
-        Ui.Line(24,ref y,w-24,T("Ctrl+PgUp/PgDn страницы; Ctrl+↑/↓ строка; Ctrl+Ins метка", "Ctrl+PgUp/PgDn pages; Ctrl+Up/Down row; Ctrl+Ins marker"));
+        if(!open)return;
+        float w=Ui.Width(850),h=Math.Max(140,Math.Min(600,Screen.height-24)),y=44;
+        GUI.Box(new Rect(12,12,w,h),"AdvancedDiagnostics 0.2.3");
+        Ui.Line(24,ref y,w-24,T("Ctrl+F7 закрыть · Ctrl+F12 обновить · Ctrl+End сохранить отчёт","Ctrl+F7 close · Ctrl+F12 rescan · Ctrl+End save report"));
         Ui.Line(24,ref y,w-24,status,Color.yellow);
         if(report==null)return;
-        var rows=visible;int n=criticalCount,warn=warningCount;
-        Ui.Line(24,ref y,w-24,$"{report.Vehicle} | {report.CapturedUtc.ToLocalTime():HH:mm:ss} | Critical {n} | Warning {warn} | {new[]{"All","Faults","Unknown","Info"}[filter]} | {page+1}/{Math.Max(1,(rows.Count+7)/8)}");
-        for(int i=0;i<8;i++)
+        Ui.Line(24,ref y,w-24,$"{report.Vehicle} · {report.CapturedUtc.ToLocalTime():HH:mm:ss} · {T("Проблем","Problems")}: {visible.Count}");
+        if(visible.Count==0){Ui.Line(24,ref y,w-24,T("Подтверждённых проблем не найдено.","No detected problems."));return;}
+        float listHeight=Math.Max(40,h-(y-12)-12), contentHeight=visible.Count*48+8;
+        scroll=GUI.BeginScrollView(new Rect(20,y,w-28,listHeight),scroll,new Rect(0,0,w-52,contentHeight));
+        try
         {
-            int k=page*8+i;if(k>=rows.Count){y+=22;continue;}var row=rows[k];Ui.Line(24,ref y,w-24,$"{(i==selectedIndex?">":" ")} [{row.Category}] {row.Name}: {row.Value}",Shade(row.Level));
+            for(int i=0;i<visible.Count;i++)
+            {
+                var row=visible[i];float lineY=i*48;
+                var old=GUI.contentColor;
+                try {GUI.contentColor=Shade(row.Level);GUI.Label(new Rect(4,lineY,w-60,22),$"{row.Name}: {row.Value}");}
+                finally {GUI.contentColor=old;}
+                if(!string.IsNullOrWhiteSpace(row.Advice))GUI.Label(new Rect(18,lineY+22,w-74,22),row.Advice);
+            }
         }
-        int chosen=page*8+selectedIndex;if(chosen>=rows.Count)return;var f=rows[chosen];
-        Ui.Line(24,ref y,w-24,T("Источник: ","Source: ")+f.Source);
-        Ui.Line(24,ref y,w-24,f.Advice);
-        if(showMarker&&f.Target!=null&&PlayerController.Instance!=null)
-        {
-            var cam=PlayerController.Instance.playerCamera;if(cam==null)return;var screen=cam.WorldToScreenPoint(f.Target.position);
-            if(screen.z>0&&screen.x>=0&&screen.x<Screen.width&&screen.y>=0&&screen.y<Screen.height)
-                GUI.Box(new Rect(screen.x-12,Screen.height-screen.y-12,24,24),"+");
-        }
+        finally {GUI.EndScrollView();}
     }
 }
